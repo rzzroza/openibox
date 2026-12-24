@@ -34,10 +34,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@1.88.0
+      - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+      - name: Install MSRV toolchain
+        run: rustup toolchain install 1.88.0 --profile minimal
       - name: Check on MSRV
-        run: cargo check --locked --all-targets
+        run: cargo +1.88.0 check --locked --all-targets
 
   shell:
     runs-on: ubuntu-latest
