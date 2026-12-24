@@ -1,5 +1,5 @@
 use crate::config::Config;
-use crate::health::HealthClient;
+use crate::health::{HealthClient, UpstreamStatus};
 use crate::instabox::{state_of, url_of, Instabox, ProcessInstabox};
 use crate::ui;
 
@@ -66,24 +66,41 @@ pub fn check_account(
         res.state_colored = ui::red("no key", tty);
         return res;
     }
+    if cfg.paused && slot == cfg.active {
+        res.dot = ui::bold("○", tty);
+        res.state_plain = "off".to_string();
+        res.state_colored = ui::bold("off", tty);
+        return res;
+    }
     let st = state_of(ib, cfg, slot);
     match st.as_str() {
         "running" => {
             res.running = true;
             res.url = url_of(ib, cfg, slot);
-            res.healthy = if res.url.is_empty() {
-                false
+            if res.url.is_empty() {
+                res.healthy = false;
+                res.dot = ui::green("●", tty);
+                res.state_plain = "on".to_string();
+                res.state_colored = ui::green("on", tty);
             } else {
-                health.is_fully_healthy(&res.url)
-            };
-            res.dot = ui::green("●", tty);
-            res.state_plain = "running".to_string();
-            res.state_colored = ui::green("running", tty);
+                let tunnel_ok = health.tunnel_healthy(&res.url);
+                let upstream = health.upstream_status(&res.url);
+                res.healthy = tunnel_ok && upstream == UpstreamStatus::Healthy;
+                if upstream == UpstreamStatus::Limit {
+                    res.dot = ui::red("●", tty);
+                    res.state_plain = "limit".to_string();
+                    res.state_colored = ui::red("limit", tty);
+                } else {
+                    res.dot = ui::green("●", tty);
+                    res.state_plain = "on".to_string();
+                    res.state_colored = ui::green("on", tty);
+                }
+            }
         }
         "paused" | "suspended" | "stopped" => {
             res.dot = ui::bold("○", tty);
-            res.state_plain = "standby".to_string();
-            res.state_colored = ui::bold("standby", tty);
+            res.state_plain = "pause".to_string();
+            res.state_colored = ui::bold("pause", tty);
         }
         "limit" => {
             res.dot = ui::red("●", tty);
@@ -129,20 +146,18 @@ pub fn parallel_checks(cfg: &Config, health: &HealthClient, tty: bool) -> Vec<Ac
 
 /// Classification for doctor uses the plain state so ANSI colors never affect it.
 pub fn classify_account(c: &AccountCheck) -> DoctorLevel {
-    if c.state_plain == "no key" {
-        return DoctorLevel::Info;
-    }
-    if c.running {
-        return if c.healthy {
-            DoctorLevel::Ok
-        } else {
-            DoctorLevel::Bad
-        };
-    }
     match c.state_plain.as_str() {
-        "standby" | "paused" | "suspended" | "stopped" => DoctorLevel::Info,
-        "limit" => DoctorLevel::Bad,
-        "no box" => DoctorLevel::Bad,
+        "no key" | "pause" | "off" | "paused" | "suspended" | "stopped" | "standby" => {
+            DoctorLevel::Info
+        }
+        "limit" | "no box" => DoctorLevel::Bad,
+        _ if c.running => {
+            if c.healthy {
+                DoctorLevel::Ok
+            } else {
+                DoctorLevel::Bad
+            }
+        }
         _ => DoctorLevel::Bad,
     }
 }

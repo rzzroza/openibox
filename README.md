@@ -74,15 +74,31 @@ Safe defaults ship with the binary (no keys, no accounts). Copy `ibox.env.exampl
 | `ACTIVE` | empty (set when a key is added / box starts) |
 | `MODE` | `auto` (Instabox tunnel mode) |
 | `CUSTOM_URL` | empty |
+| `PAUSED` | `0` (set to `1` by `openibox off`; guard will not auto-resume until `openibox on`) |
 | Slots | `acc1` → `openibox-1`, `acc2` → `openibox-2`, `acc3` → `openibox-3` |
 | Guard cycle | every 120 seconds |
 | 9router port | `20128` (override with `OPENIBOX_ROUTER_PORT`) |
 | Config path | `~/.config/openibox/ibox.env` (override with `OPENIBOX_HOME`) |
 | State/log/lock | `~/.local/state/openibox` (override with `OPENIBOX_STATE_DIR`) |
 
+## Account Status Labels
+
+`openibox status` and `openibox doctor` show a clear state for every configured slot:
+
+| Label | Meaning |
+|---|---|
+| `on` | Box is running and tunnel/upstream healthy (or reachable) |
+| `off` | Manually paused with `openibox off`; guard will not auto-resume/failover |
+| `pause` | Box is suspended/paused/stopped (auto-standby or idle suspend); guard tries resume first, then fails over |
+| `limit` | Instabox limit or 9router upstream quota/rate limit (HTTP 402/429) |
+| `no box` | Box does not exist yet |
+| `unknown` | Transient/unknown Instabox state |
+| `no key` | Slot has no API key configured |
+
 ## Notes
 
 - Single-active: only one box runs; the others are suspended.
+- Manual off: `openibox off` suspends the active box and sets `PAUSED=1`; the guard skips auto-resume/failover until `openibox on` (or `switch`/`key`) clears it.
 - Auto-failover: on limit, dead tunnel, or unhealthy endpoint, the guard switches to the next account.
 - Health check: guard verifies both cloudflared tunnel (`/api/health`) AND 9router upstream (`/v1/models`) before declaring a box healthy.
 - Parallel account checks: `status` and `doctor` check all accounts concurrently (up to 8 workers).
@@ -137,6 +153,7 @@ The suite includes unit tests (config/atomic writes, ANSI-safe UI, health checks
 - [Code of Conduct](CODE_OF_CONDUCT.md)
 - [Security policy](SECURITY.md)
 - [Changelog](CHANGELOG.md)
+- [Release process](RELEASING.md)
 
 ## License
 

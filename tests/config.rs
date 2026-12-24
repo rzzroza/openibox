@@ -15,6 +15,7 @@ fn fresh_config_seeds_default_slots() {
     assert_eq!(cfg.slots["acc1"].box_name, "openibox-1");
     assert!(cfg.keyed_slots().is_empty());
     assert_eq!(cfg.mode, Mode::Auto);
+    assert!(!cfg.paused);
 }
 
 #[test]

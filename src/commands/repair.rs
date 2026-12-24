@@ -23,6 +23,13 @@ pub fn run(app: &mut App) -> i32 {
         return if ok && code == 0 { 0 } else { 1 };
     }
 
+    if app.cfg.paused {
+        println!(
+            "  {} manual off active (run: openibox on)",
+            ui::red("!", tty)
+        );
+        return 1;
+    }
     let active = app.cfg.active.clone();
     let valid = app
         .cfg

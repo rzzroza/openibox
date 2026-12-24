@@ -56,7 +56,11 @@ pub fn run(app: &App) -> i32 {
 
     let slot_list = app.cfg.slot_order();
     let results = parallel_checks(&app.cfg, &app.health, tty);
-    let running = results.iter().filter(|r| r.running).count();
+    let count_state = |label: &str| results.iter().filter(|r| r.state_plain == label).count();
+    let on_count = count_state("on");
+    let pause_count = count_state("pause");
+    let limit_count = count_state("limit");
+    let off_count = count_state("off");
     let tw = ui::term_width();
     let w = tw.min(52);
     println!("  {}", ui::dim(&"─".repeat(w), tty));
@@ -104,7 +108,14 @@ pub fn run(app: &App) -> i32 {
     println!(
         "  {} {}{} {} {}",
         ui::dim(
-            &format!("{} accounts · {} running · guard", slot_list.len(), running),
+            &format!(
+                "{} accounts · {} on · {} pause · {} limit · {} off · guard",
+                slot_list.len(),
+                on_count,
+                pause_count,
+                limit_count,
+                off_count
+            ),
             tty
         ),
         guard,

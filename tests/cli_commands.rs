@@ -26,7 +26,10 @@ fn usage_and_validation_exit_codes() {
     }
     let o = env.cmd(&["--version"]);
     assert_eq!(o.status.code(), Some(0));
-    assert_eq!(stdout(&o).trim(), "openibox v0.2.0");
+    assert_eq!(
+        stdout(&o).trim(),
+        format!("openibox v{}", env!("CARGO_PKG_VERSION"))
+    );
     let o = env.cmd(&["--help"]);
     assert_eq!(o.status.code(), Some(0));
     assert!(stdout(&o).contains("uninstall --yes"));
@@ -70,8 +73,8 @@ fn doctor_standby_is_ok_and_limit_fails() {
     let o = env.cmd(&["doctor"]);
     assert_eq!(o.status.code(), Some(0), "out={}", stdout(&o));
     let s = stdout(&o);
-    assert!(s.contains("standby"));
-    assert!(!s.lines().any(|l| l.contains("standby") && l.contains('✗')));
+    assert!(s.contains("pause"), "{}", s);
+    assert!(!s.lines().any(|l| l.contains("pause") && l.contains('✗')));
 
     env.set_state("openibox-1", "limit");
     let o = env.cmd(&["doctor"]);
@@ -301,6 +304,142 @@ fn enable_adds_profile_hook_and_cron_without_spawning_guard() {
     assert_eq!(o2.status.code(), Some(0));
     let s2 = stdout(&o2);
     assert!(s2.contains("already present"), "{}", s2);
+}
+
+#[test]
+fn status_shows_clear_labels_for_all_accounts() {
+    let env = TestEnv::new();
+    env.write_config(
+        "ACTIVE=acc1\nMODE=auto\nCUSTOM_URL=\nPAUSED=0\n\
+         ACC1_BOX=openibox-1\nACC1_ACCOUNT=alpha@e.com\nACC1_KEY=ibk_1111111111\n\
+         ACC2_BOX=openibox-2\nACC2_ACCOUNT=beta@e.com\nACC2_KEY=ibk_2222222222\n\
+         ACC3_BOX=openibox-3\nACC3_ACCOUNT=gamma@e.com\nACC3_KEY=ibk_3333333333\n",
+    );
+    env.set_state("openibox-1", "running");
+    env.set_state("openibox-2", "paused");
+    env.set_state("openibox-3", "limit");
+    let o = env.cmd(&["status"]);
+    assert_eq!(o.status.code(), Some(0), "out={}", stdout(&o));
+    let s = stdout(&o);
+    let line = |who: &str| {
+        s.lines()
+            .find(|l| l.contains(who))
+            .unwrap_or("")
+            .to_string()
+    };
+    assert!(
+        line("alpha@e.com").split_whitespace().any(|w| w == "on"),
+        "{}",
+        s
+    );
+    assert!(
+        line("beta@e.com").split_whitespace().any(|w| w == "pause"),
+        "{}",
+        s
+    );
+    assert!(
+        line("gamma@e.com").split_whitespace().any(|w| w == "limit"),
+        "{}",
+        s
+    );
+}
+
+#[test]
+fn manual_off_pauses_guard_and_status_shows_off() {
+    let env = TestEnv::new();
+    env.write_config(config_one_key());
+    env.opencode_json(r#"{"provider":{"9router":{"options":{"baseURL":"https://x/v1"}}}}"#);
+    env.set_state("openibox-1", "running");
+
+    let o = env.cmd(&["off"]);
+    assert_eq!(o.status.code(), Some(0), "out={}", stdout(&o));
+    let saved = fs::read_to_string(env.config.join("ibox.env")).unwrap();
+    assert!(saved.contains("PAUSED=1"), "{}", saved);
+
+    let o = env.cmd(&["status"]);
+    let s = stdout(&o);
+    let line = s
+        .lines()
+        .find(|l| l.contains("one@example.com"))
+        .unwrap_or("");
+    assert!(line.split_whitespace().any(|w| w == "off"), "{}", s);
+
+    let o = env.cmd(&["guard"]);
+    assert_eq!(o.status.code(), Some(0), "out={}", stdout(&o));
+    assert!(stdout(&o).contains("manual pause"), "{}", stdout(&o));
+    let cmds = fs::read_to_string(env.fake.join("cmd.log")).unwrap_or_default();
+    assert!(
+        !cmds.contains("resume"),
+        "guard resumed while manual off: {}",
+        cmds
+    );
+
+    // `on` clears manual off even if tunnel is not ready yet
+    let o = env.cmd(&["on"]);
+    assert_eq!(o.status.code(), Some(1));
+    let saved = fs::read_to_string(env.config.join("ibox.env")).unwrap();
+    assert!(saved.contains("PAUSED=0"), "{}", saved);
+}
+
+#[test]
+fn guard_failover_on_limit_moves_active_to_next_account() {
+    let env = TestEnv::new();
+    env.write_config(
+        "ACTIVE=acc1\nMODE=auto\nCUSTOM_URL=\nPAUSED=0\n\
+         ACC1_BOX=openibox-1\nACC1_ACCOUNT=a@e.com\nACC1_KEY=ibk_1111111111\n\
+         ACC2_BOX=openibox-2\nACC2_ACCOUNT=b@e.com\nACC2_KEY=ibk_2222222222\n\
+         ACC3_BOX=openibox-3\nACC3_ACCOUNT=\nACC3_KEY=\n",
+    );
+    env.opencode_json(r#"{"provider":{"9router":{"options":{"baseURL":"https://old/v1"}}}}"#);
+    env.set_state("openibox-1", "limit");
+    env.set_state("openibox-2", "running");
+    let o = env.cmd(&["guard"]);
+    let s = stdout(&o);
+    assert!(s.contains("auto-switch"), "{}", s);
+    let saved = fs::read_to_string(env.config.join("ibox.env")).unwrap();
+    assert!(saved.contains("ACTIVE=acc2"), "{}", saved);
+}
+
+#[test]
+fn status_shows_limit_when_upstream_returns_429() {
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    std::thread::spawn(move || {
+        for _ in 0..20 {
+            let Ok((mut s, _)) = listener.accept() else {
+                break;
+            };
+            let mut buf = [0u8; 1024];
+            let n = s.read(&mut buf).unwrap_or(0);
+            let req = String::from_utf8_lossy(&buf[..n]).to_string();
+            let (status, body) = if req.contains("/v1/models") {
+                (429, "rate limit exceeded")
+            } else {
+                (200, "ok")
+            };
+            let resp = format!(
+                "HTTP/1.1 {} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                status,
+                body.len(),
+                body
+            );
+            let _ = s.write_all(resp.as_bytes());
+        }
+    });
+    let env = TestEnv::new();
+    env.write_config(config_one_key());
+    env.set_state("openibox-1", "running");
+    env.set_url(&format!("http://{}", addr));
+    let o = env.cmd(&["status"]);
+    assert_eq!(o.status.code(), Some(0), "out={}", stdout(&o));
+    let s = stdout(&o);
+    let line = s
+        .lines()
+        .find(|l| l.contains("one@example.com"))
+        .unwrap_or("");
+    assert!(line.split_whitespace().any(|w| w == "limit"), "{}", s);
 }
 
 #[test]

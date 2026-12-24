@@ -1,4 +1,4 @@
-use openibox::health::HealthClient;
+use openibox::health::{HealthClient, UpstreamStatus};
 use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::sync::{Arc, Mutex};
@@ -62,6 +62,23 @@ fn upstream_health_cases() {
     assert!(!hc.upstream_healthy(&url));
     assert!(!hc.upstream_healthy(&url));
     assert_eq!(paths.lock().unwrap()[0], "/v1/models");
+}
+
+#[test]
+fn upstream_status_detects_limit() {
+    let hc = HealthClient::new();
+    let (url, _) = serve(vec![
+        (429, "rate limited"),
+        (402, "payment required"),
+        (429, "rate limited"),
+    ]);
+    assert_eq!(hc.upstream_status(&url), UpstreamStatus::Limit);
+    assert!(!hc.upstream_healthy(&url));
+    assert_eq!(hc.upstream_status(&url), UpstreamStatus::Limit);
+    let (url, _) = serve(vec![(200, r#"{"error":"quota exceeded"}"#)]);
+    assert_eq!(hc.upstream_status(&url), UpstreamStatus::Limit);
+    let (url, _) = serve(vec![(500, "down")]);
+    assert_eq!(hc.upstream_status(&url), UpstreamStatus::Down);
 }
 
 #[test]

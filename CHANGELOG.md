@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.2.1] - 2026-12-24
+
+### Added
+- Clear per-account status labels: `on`, `off`, `pause`, `limit`, `no box`, `unknown`, `no key`.
+- Manual `off` flag (`PAUSED=1` in config): `openibox off` now pauses the box and guard will not auto-resume or failover until `openibox on` (or switch/key) clears it.
+- Upstream limit detection: HTTP 402/429 or quota/rate-limit responses from 9router `/v1/models` are reported as `limit` and trigger failover without tunnel refresh.
+- Integration tests for status labels, manual off guard behavior, limit failover, and upstream 429 status.
+- `RELEASING.md` release/version-bump procedure.
+
+### Changed
+- Status footer summarizes counts: `N accounts · X on · Y pause · Z limit · W off · guard`.
+- Doctor messages use the same `on`/`off`/`pause`/`limit` labels.
+- Version bumped to `0.2.1`.
+
 ## [0.2.0] - 2026-12-24
 
 ### Added

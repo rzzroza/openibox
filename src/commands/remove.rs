@@ -49,6 +49,7 @@ pub fn run(app: &mut App, target: &str) -> i32 {
             .find(|s| s != &slot)
             .unwrap_or_default();
         app.cfg.active = nxt.clone();
+        app.cfg.paused = false;
     }
     if let Err(e) = app.save() {
         println!("  {} {}", ui::red("error:", app.tty), e);

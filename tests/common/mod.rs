@@ -38,7 +38,7 @@ case "$cmd" in
   list)
     cat "$FAKE_DIR/list.json" 2>/dev/null || echo '[]'; exit 0;;
   create) echo "created $*"; exit 0;;
-  start|resume|suspend) echo "$cmd $*"; exit 0;;
+  start|resume|suspend) echo "$cmd $*" >> "$FAKE_DIR/cmd.log"; echo "$cmd $*"; exit 0;;
   exec)
     echo "$*" >> "$FAKE_DIR/exec.log"
     joined="$*"

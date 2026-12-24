@@ -2,6 +2,7 @@ use crate::app::{env_ms, now_timestamp, sleep_ms, App};
 use crate::commands::{account_name, switch};
 use crate::config::Mode;
 use crate::fsutil::atomic_write;
+use crate::health::UpstreamStatus;
 use crate::instabox::{state_of, url_of};
 use crate::opencode::opencode_base;
 use crate::runtime::{connect_url, enforce_single, ensure_guard, normalize_base, refresh_tunnel};
@@ -108,6 +109,19 @@ pub fn run(app: &mut App) -> i32 {
         return switch::switch_next(app, true);
     }
 
+    if app.cfg.paused {
+        let msg = format!(
+            "  {} {}",
+            ui::bold("off", tty),
+            ui::dim(
+                "manual pause active, skipping guard (run: openibox on)",
+                tty
+            )
+        );
+        log_once(app, &mut state, &slot, "manual_off", &msg);
+        return 0;
+    }
+
     enforce_single(app, &slot);
 
     let url0 = url_of(app.ib.as_ref(), &app.cfg, &slot);
@@ -191,8 +205,14 @@ pub fn run(app: &mut App) -> i32 {
         let url = url_of(app.ib.as_ref(), &app.cfg, &slot);
         if url.is_empty() {
             reason = Some("no tunnel".to_string());
-        } else if !app.health.is_fully_healthy(&url) {
+        } else if !app.health.tunnel_healthy(&url) {
             reason = Some("unhealthy".to_string());
+        } else {
+            match app.health.upstream_status(&url) {
+                UpstreamStatus::Healthy => {}
+                UpstreamStatus::Limit => reason = Some("limit".to_string()),
+                UpstreamStatus::Down => reason = Some("unhealthy".to_string()),
+            }
         }
     }
 

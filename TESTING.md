@@ -22,7 +22,7 @@ cargo build --release --locked
 bash -n install.sh
 ```
 
-Expected: all tests pass (55 tests), release binary at `target/release/openibox`, no lint/shell syntax errors. CI also runs MSRV 1.80 check, `shellcheck install.sh`, and `cargo audit` via GitHub Actions (`.github/workflows/ci.yml`).
+Expected: all tests pass (60 tests), release binary at `target/release/openibox`, no lint/shell syntax errors. CI also runs MSRV 1.88 check, `shellcheck install.sh`, and `cargo audit` via GitHub Actions (`.github/workflows/ci.yml`).
 
 The integration suite uses a fake `instabox` script and temporary `HOME`/`OPENIBOX_HOME`/`OPENIBOX_STATE_DIR`, so it never touches your real config or calls the network. It covers:
 - config parsing, slot ordering, atomic 0600 writes, backup permissions
@@ -40,7 +40,7 @@ The integration suite uses a fake `instabox` script and temporary `HOME`/`OPENIB
 target/release/openibox -v
 target/release/openibox --version
 ```
-Expected: `openibox v0.2.0` / `EXIT: 0`
+Expected: `openibox v0.2.1` / `EXIT: 0`
 
 ### 2. Unknown Command (exit code 2)
 
@@ -82,7 +82,7 @@ COLUMNS=25 target/release/openibox status
 COLUMNS=40 target/release/openibox status
 COLUMNS=100 target/release/openibox status
 ```
-Expected: table adapts to width, no broken ANSI escapes, no crashes
+Expected: table adapts to width, no broken ANSI escapes, no crashes; each account shows a clear label (`on`, `off`, `pause`, `limit`, `no box`, `unknown`, `no key`)
 
 ### 7. Quiet Mode
 

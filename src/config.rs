@@ -47,6 +47,8 @@ pub struct Config {
     pub active: String,
     pub mode: Mode,
     pub custom_url: String,
+    /// Manual `openibox off` flag; guard must not auto-resume/switch while set.
+    pub paused: bool,
     pub slots: BTreeMap<String, Slot>,
     /// Unknown keys preserved across load/save so manual edits are not lost.
     pub extra: BTreeMap<String, String>,
@@ -97,6 +99,7 @@ impl Config {
             active: String::new(),
             mode: Mode::Auto,
             custom_url: String::new(),
+            paused: false,
             slots: BTreeMap::new(),
             extra: BTreeMap::new(),
         };
@@ -136,6 +139,7 @@ impl Config {
             active: String::new(),
             mode: Mode::Auto,
             custom_url: String::new(),
+            paused: false,
             slots: BTreeMap::new(),
             extra: BTreeMap::new(),
         };
@@ -144,6 +148,10 @@ impl Config {
                 "ACTIVE" => cfg.active = v.clone(),
                 "MODE" => cfg.mode = Mode::parse(v),
                 "CUSTOM_URL" => cfg.custom_url = v.clone(),
+                "PAUSED" => {
+                    cfg.paused =
+                        matches!(v.to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on")
+                }
                 "CONFIG_VERSION" => {
                     if let Ok(n) = v.parse::<u32>() {
                         cfg.version = n;
@@ -192,6 +200,7 @@ impl Config {
             format!("ACTIVE={}", self.active),
             format!("MODE={}", self.mode.as_str()),
             format!("CUSTOM_URL={}", self.custom_url),
+            format!("PAUSED={}", if self.paused { 1 } else { 0 }),
         ];
         for id in self.slot_order() {
             let slot = &self.slots[&id];

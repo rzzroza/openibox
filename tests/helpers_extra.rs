@@ -22,17 +22,22 @@ fn account_check(plain: &str, colored: &str, running: bool, healthy: bool) -> Ac
 
 #[test]
 fn doctor_classification_uses_plain_state_not_colored() {
-    let standby = account_check("standby", "\x1b[1;37mstandby\x1b[0m", false, false);
+    let standby = account_check("pause", "\x1b[1;37mpause\x1b[0m", false, false);
     assert_eq!(
         openibox::accounts::classify_account(&standby),
         DoctorLevel::Info
     );
-    let limit = account_check("limit", "\x1b[31mlimit\x1b[0m", false, false);
+    let off = account_check("off", "\x1b[1;37moff\x1b[0m", false, false);
+    assert_eq!(
+        openibox::accounts::classify_account(&off),
+        DoctorLevel::Info
+    );
+    let limit = account_check("limit", "\x1b[31mlimit\x1b[0m", true, false);
     assert_eq!(
         openibox::accounts::classify_account(&limit),
         DoctorLevel::Bad
     );
-    let healthy = account_check("running", "\x1b[32mrunning\x1b[0m", true, true);
+    let healthy = account_check("on", "\x1b[32mon\x1b[0m", true, true);
     assert_eq!(
         openibox::accounts::classify_account(&healthy),
         DoctorLevel::Ok

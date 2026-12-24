@@ -1,5 +1,12 @@
 use std::time::Duration;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UpstreamStatus {
+    Healthy,
+    Limit,
+    Down,
+}
+
 #[derive(Debug, Clone)]
 pub struct HealthClient {
     client: reqwest::blocking::Client,
@@ -61,24 +68,34 @@ impl HealthClient {
         }
     }
 
-    pub fn upstream_healthy(&self, url: &str) -> bool {
+    pub fn upstream_status(&self, url: &str) -> UpstreamStatus {
         if url.trim().is_empty() {
-            return false;
+            return UpstreamStatus::Down;
         }
         let target = format!("{}/v1/models", url.trim_end_matches('/'));
         match self.get(&target, self.timeout.max(Duration::from_secs(10))) {
-            Ok((status, body)) => {
-                if status == 401 {
-                    return true;
-                }
-                if status != 200 {
-                    return false;
-                }
+            Ok((401, _)) => UpstreamStatus::Healthy,
+            Ok((402 | 429, _)) => UpstreamStatus::Limit,
+            Ok((200, body)) => {
                 let b = body.to_ascii_lowercase();
-                b.contains("data") || b.contains("model")
+                if b.contains("rate limit")
+                    || b.contains("quota exceeded")
+                    || b.contains("limit exceeded")
+                    || b.contains("insufficient_quota")
+                {
+                    UpstreamStatus::Limit
+                } else if b.contains("data") || b.contains("model") {
+                    UpstreamStatus::Healthy
+                } else {
+                    UpstreamStatus::Down
+                }
             }
-            Err(_) => false,
+            Ok(_) | Err(_) => UpstreamStatus::Down,
         }
+    }
+
+    pub fn upstream_healthy(&self, url: &str) -> bool {
+        matches!(self.upstream_status(url), UpstreamStatus::Healthy)
     }
 
     pub fn is_fully_healthy(&self, url: &str) -> bool {

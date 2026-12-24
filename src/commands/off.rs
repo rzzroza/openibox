@@ -2,7 +2,7 @@ use crate::app::App;
 use crate::ui;
 use std::time::Duration;
 
-pub fn run(app: &App) -> i32 {
+pub fn run(app: &mut App) -> i32 {
     let slot = if !app.cfg.active.is_empty() {
         app.cfg.active.clone()
     } else {
@@ -29,6 +29,15 @@ pub fn run(app: &App) -> i32 {
         println!("  {} failed to suspend", ui::red("✗", app.tty));
         return 1;
     }
-    println!("  {} paused", ui::green("✓", app.tty));
+    app.cfg.paused = true;
+    if let Err(e) = app.save() {
+        println!("  {} {}", ui::red("error:", app.tty), e);
+        return 1;
+    }
+    println!("  {} paused (manual off)", ui::green("✓", app.tty));
+    println!(
+        "  {}",
+        ui::dim("guard will not auto-resume until: openibox on", app.tty)
+    );
     0
 }

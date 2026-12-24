@@ -92,13 +92,13 @@ pub fn run(app: &App) -> i32 {
             }
             DoctorLevel::Info => {
                 info(&ui::truncate_visible(
-                    &format!("{} · {} · standby{}", r.acc, r.box_name, mark),
+                    &format!("{} · {} · {}{}", r.acc, r.box_name, r.state_plain, mark),
                     max_line,
                 ));
             }
             DoctorLevel::Ok => {
                 ok(&ui::truncate_visible(
-                    &format!("{} · {} · running · healthy{}", r.acc, r.box_name, mark),
+                    &format!("{} · {} · on · healthy{}", r.acc, r.box_name, mark),
                     max_line,
                 ));
                 info(&format!(
@@ -113,15 +113,20 @@ pub fn run(app: &App) -> i32 {
             }
             DoctorLevel::Bad => {
                 failures += 1;
-                if r.running {
+                if r.state_plain == "limit" {
+                    bad(&ui::truncate_visible(
+                        &format!("{} · {} · LIMIT{}", r.acc, r.box_name, mark),
+                        max_line,
+                    ));
+                } else if r.running {
                     if r.url.is_empty() {
                         bad(&ui::truncate_visible(
-                            &format!("{} · {} · running · no tunnel{}", r.acc, r.box_name, mark),
+                            &format!("{} · {} · on · no tunnel{}", r.acc, r.box_name, mark),
                             max_line,
                         ));
                     } else {
                         bad(&ui::truncate_visible(
-                            &format!("{} · {} · running · unhealthy{}", r.acc, r.box_name, mark),
+                            &format!("{} · {} · on · unhealthy{}", r.acc, r.box_name, mark),
                             max_line,
                         ));
                         info(&format!(
@@ -129,11 +134,6 @@ pub fn run(app: &App) -> i32 {
                             ui::truncate_visible(&r.url, max_line.saturating_sub(2))
                         ));
                     }
-                } else if r.state_plain == "limit" {
-                    bad(&ui::truncate_visible(
-                        &format!("{} · {} · LIMIT{}", r.acc, r.box_name, mark),
-                        max_line,
-                    ));
                 } else {
                     bad(&ui::truncate_visible(
                         &format!("{} · {} · {}{}", r.acc, r.box_name, r.state_plain, mark),

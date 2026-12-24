@@ -27,7 +27,11 @@ tunnels; it does not embed an async runtime beyond `reqwest`'s blocking client.
 ## Data & State
 
 - Config: `~/.config/openibox/ibox.env` (`OPENIBOX_HOME`), mode 0600, atomic
-  replace, previous content copied to `ibox.env.bak` (0600).
+  replace, previous content copied to `ibox.env.bak` (0600). Includes
+  `CONFIG_VERSION`, preserved unknown keys, and `PAUSED=0/1` for manual `off`.
+- Status labels: `on`, `off`, `pause`, `limit`, `no box`, `unknown`, `no key`.
+- Guard skips auto-resume/failover while `PAUSED=1`; upstream HTTP 402/429 or
+  quota/rate-limit responses map to `limit` and switch immediately.
 - Backup: `~/.config/openibox/9router-backup.tgz` (0600).
 - State: `~/.local/state/openibox/` (`OPENIBOX_STATE_DIR`) containing
   `openibox.lock`, `guard-state.json` (atomic 0600), and `guard.log`

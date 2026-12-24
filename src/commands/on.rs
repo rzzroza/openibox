@@ -28,6 +28,13 @@ pub fn run(app: &mut App, slot_arg: &str, quiet: bool) -> i32 {
         println!("  {} slot {} has no API key", ui::red("✗", app.tty), slot);
         return 1;
     }
+    if app.cfg.paused {
+        app.cfg.paused = false;
+        if let Err(e) = app.save() {
+            println!("  {} {}", ui::red("error:", app.tty), e);
+            return 1;
+        }
+    }
     if !quiet {
         print!("{}", ui::banner(app.tty));
         println!(
