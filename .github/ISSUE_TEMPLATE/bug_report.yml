@@ -1,0 +1,49 @@
+name: Bug report
+description: Report a reproducible bug or unexpected behavior
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not include API keys or secrets. For security issues, follow SECURITY.md instead.
+  - type: input
+    id: version
+    attributes:
+      label: openibox version
+      placeholder: "openibox v0.2.0"
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: OS / terminal
+      placeholder: "Ubuntu 24.04, bash, Termux, ..."
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: Command and config (redact keys)
+      description: Command you ran and relevant config with keys removed.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior / logs
+      description: Include output and exit code (`echo $?`). Redact secrets.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of `openibox doctor`
+      render: shell
