@@ -1,0 +1,85 @@
+use std::time::Duration;
+
+#[derive(Debug, Clone)]
+pub struct HealthClient {
+    timeout: Duration,
+}
+
+impl Default for HealthClient {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl HealthClient {
+    pub fn new() -> Self {
+        HealthClient {
+            timeout: Duration::from_secs(8),
+        }
+    }
+
+    pub fn with_timeout(timeout: Duration) -> Self {
+        HealthClient { timeout }
+    }
+
+    fn get(&self, url: &str, timeout: Duration) -> Result<(u16, String), String> {
+        let client = reqwest::blocking::Client::builder()
+            .timeout(timeout)
+            .no_proxy()
+            .user_agent("openibox")
+            .build()
+            .map_err(|e| e.to_string())?;
+        let resp = client.get(url).send().map_err(|e| e.to_string())?;
+        let status = resp.status().as_u16();
+        let body = resp.text().unwrap_or_default();
+        Ok((status, body))
+    }
+
+    pub fn tunnel_healthy(&self, url: &str) -> bool {
+        if url.trim().is_empty() {
+            return false;
+        }
+        let target = format!("{}/api/health", url.trim_end_matches('/'));
+        match self.get(&target, self.timeout) {
+            Ok((status, body)) => {
+                status < 500 && (status == 200 || body.to_ascii_lowercase().contains("ok"))
+            }
+            Err(_) => false,
+        }
+    }
+
+    pub fn keep_alive(&self, url: &str) -> bool {
+        if url.trim().is_empty() {
+            return false;
+        }
+        let target = format!("{}/api/health", url.trim_end_matches('/'));
+        match self.get(&target, self.timeout) {
+            Ok((status, _)) => status < 500,
+            Err(_) => false,
+        }
+    }
+
+    pub fn upstream_healthy(&self, url: &str) -> bool {
+        if url.trim().is_empty() {
+            return false;
+        }
+        let target = format!("{}/v1/models", url.trim_end_matches('/'));
+        match self.get(&target, self.timeout.max(Duration::from_secs(10))) {
+            Ok((status, body)) => {
+                if status == 401 {
+                    return true;
+                }
+                if status != 200 {
+                    return false;
+                }
+                let b = body.to_ascii_lowercase();
+                b.contains("data") || b.contains("model")
+            }
+            Err(_) => false,
+        }
+    }
+
+    pub fn is_fully_healthy(&self, url: &str) -> bool {
+        self.tunnel_healthy(url) && self.upstream_healthy(url)
+    }
+}

@@ -1,0 +1,27 @@
+[package]
+name = "openibox"
+version = "0.2.0"
+edition = "2021"
+description = "Auto CLI to run 9router on Instabox sandboxes across multiple accounts"
+license = "MIT"
+
+[[bin]]
+name = "openibox"
+path = "src/main.rs"
+
+[lib]
+name = "openibox"
+path = "src/lib.rs"
+
+[dependencies]
+base64 = "0.22"
+libc = "0.2"
+reqwest = { version = "0.12.9", default-features = false, features = ["blocking", "rustls-tls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+shell-words = "1"
+unicode-width = "0.2"
+url = "2"
+
+[dev-dependencies]
+tempfile = "3"
