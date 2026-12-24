@@ -38,9 +38,8 @@ jobs:
       - name: Package
         run: |
           mkdir -p dist
-          BIN="dist/openibox-${{ matrix.target }}"
-          cp "target/${{ matrix.target }}/release/openibox" "$BIN"
-          sha256sum "$BIN" > "$BIN.sha256"
+          cp "target/${{ matrix.target }}/release/openibox" "dist/openibox-${{ matrix.target }}"
+          (cd dist && sha256sum "openibox-${{ matrix.target }}" > "openibox-${{ matrix.target }}.sha256")
       - uses: actions/upload-artifact@v4
         with:
           name: openibox-${{ matrix.target }}
