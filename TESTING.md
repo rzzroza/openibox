@@ -15,12 +15,14 @@ This document describes how to test openibox features. Tests are divided into:
 ## Automated Tests
 
 ```bash
-cargo test
-cargo build --release
+cargo fmt --check
+cargo clippy --all-targets --locked -- -D warnings
+cargo test --locked
+cargo build --release --locked
 bash -n install.sh
 ```
 
-Expected: all tests pass, release binary at `target/release/openibox`, no shell syntax errors.
+Expected: all tests pass (55 tests), release binary at `target/release/openibox`, no lint/shell syntax errors. CI also runs MSRV 1.80 check, `shellcheck install.sh`, and `cargo audit` via GitHub Actions (`.github/workflows/ci.yml`).
 
 The integration suite uses a fake `instabox` script and temporary `HOME`/`OPENIBOX_HOME`/`OPENIBOX_STATE_DIR`, so it never touches your real config or calls the network. It covers:
 - config parsing, slot ordering, atomic 0600 writes, backup permissions
@@ -176,9 +178,9 @@ Expected: mode 600 (owner read/write only)
 ### 18. No Secrets in Code
 
 ```bash
-git ls-files | xargs grep -n "ibk_" 2>/dev/null
+git ls-files | xargs grep -nE "ibk_[A-Za-z0-9]{20,}" 2>/dev/null
 ```
-Expected: no API keys in tracked files
+Expected: no real API keys in tracked files (short `ibk_` fixtures in tests are fake)
 
 ## Uninstall Test
 

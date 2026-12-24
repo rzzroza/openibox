@@ -1,21 +1,35 @@
 # openibox
 
+[![CI](https://github.com/rzzroza/openibox/actions/workflows/ci.yml/badge.svg)](https://github.com/rzzroza/openibox/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Rust](https://img.shields.io/badge/rust-1.88%2B-orange.svg)](Cargo.toml)
+
 Auto CLI to run **9router** on Instabox sandboxes across multiple accounts: one active box, the rest on standby, automatic failover on limits. Written in pure Rust.
 
 ## Requirements
 
-- Rust toolchain (stable, edition 2021) to build
+- Linux terminal (x86_64 or aarch64)
 - [instabox](https://instabox.dev) CLI on `PATH`
-- A Linux terminal
+- Rust **1.88+** only if building from source
 
 ## Install
+
+**Prebuilt binary (recommended):** download `openibox-x86_64-unknown-linux-gnu` (or `aarch64`) and its `.sha256` from
+[GitHub Releases](https://github.com/rzzroza/openibox/releases), verify the checksum, then:
+
+```bash
+chmod +x openibox-x86_64-unknown-linux-gnu
+OPENIBOX_BINARY=./openibox-x86_64-unknown-linux-gnu ./install.sh
+```
+
+**From source:**
 
 ```bash
 git clone https://github.com/rzzroza/openibox && cd openibox
 ./install.sh
 ```
 
-`install.sh` builds the release binary with Cargo and installs it to `/usr/local/bin` when writable, otherwise `~/.local/bin`. It does not modify shell profiles, cron, or systemd automatically.
+`install.sh` builds the release binary with Cargo (`--release --locked`) and installs it to `/usr/local/bin` when writable, otherwise `~/.local/bin`. It does not modify shell profiles, cron, or systemd automatically. Run `./install.sh --help` for options.
 
 ## Setup (once)
 
@@ -73,7 +87,7 @@ Safe defaults ship with the binary (no keys, no accounts). Copy `ibox.env.exampl
 - Health check: guard verifies both cloudflared tunnel (`/api/health`) AND 9router upstream (`/v1/models`) before declaring a box healthy.
 - Parallel account checks: `status` and `doctor` check all accounts concurrently (up to 8 workers).
 - Adaptive terminal output: all output adapts to terminal width (Termux narrow, Ubuntu wide), with ANSI-safe truncation.
-- Guard log visible: `openibox doctor` shows the last 5 guard log lines.
+- Guard log visible: `openibox doctor` shows the last 5 guard log lines. Guard log lines are timestamped and rotate to `guard.log.1` at ~1 MB.
 - Guard state tracking: guard only logs when account state changes (no duplicate spam every 120s).
 - Key validation: `openibox key` validates prefix (`ibk_`), minimum length, and no spaces before calling Instabox API.
 - No key overwrite: adding a key never overwrites an existing slot; if all slots are used, a new `accN` slot is created.
@@ -82,6 +96,19 @@ Safe defaults ship with the binary (no keys, no accounts). Copy `ibox.env.exampl
 - Config lives in `~/.config/openibox/ibox.env` (mode 600, atomic writes, never committed). Override with `OPENIBOX_HOME`. State/log/lock live in `~/.local/state/openibox` (override with `OPENIBOX_STATE_DIR`).
 - Persistence: run `openibox enable` to set up the guard across reboot/login via systemd user service, cron @reboot, or shell profile hook. Without it, run `openibox on` again after a reboot.
 - Uninstall: `openibox uninstall --yes` removes binaries, guard loop, systemd unit, cron entry, shell hook, and state; add `--purge` to remove config too.
+
+## Environment Variables
+
+| Variable | Purpose |
+|---|---|
+| `OPENIBOX_HOME` | Override config directory (default `~/.config/openibox`) |
+| `OPENIBOX_STATE_DIR` | Override state/log/lock directory (default `~/.local/state/openibox`) |
+| `OPENIBOX_ROUTER_PORT` | 9router port, validated `1-65535` (default `20128`) |
+| `OPENIBOX_9ROUTER_VERSION` | npm package version/tag for 9router bootstrap (default `latest`) |
+| `OPENIBOX_CLOUDFLARED_VERSION` | cloudflared release tag (default latest release) |
+| `OPENIBOX_CLOUDFLARED_SHA256` | Optional SHA-256 checksum to verify cloudflared download |
+| `OPENIBOX_BIN_DIRS` | Override bin dirs for guard loop/uninstall (advanced/test) |
+| `OPENIBOX_POLL_ATTEMPTS`, `OPENIBOX_POLL_MS` | Poll attempts/interval for tunnel readiness (advanced) |
 
 ## Known Limitations
 
@@ -92,14 +119,25 @@ Safe defaults ship with the binary (no keys, no accounts). Copy `ibox.env.exampl
 - **Multi-account failover needs ≥2 keys**: only accounts with valid `ibk_` keys can be activated. Failover requires at least 2 configured accounts.
 - **Opencode session restart needed**: after tunnel URL changes, restart/reload the active Opencode session to use the new endpoint.
 
-## Testing
+## Development
 
 ```bash
-cargo test
+cargo fmt --check
+cargo clippy --all-targets --locked -- -D warnings
+cargo test --locked
+cargo build --release --locked
+bash -n install.sh
 ```
 
-The suite includes unit tests (config/atomic writes, ANSI-safe UI, health checks, JSONC patching, lock, CLI parsing, key slot selection, uninstall helpers) and integration tests using a fake `instabox` binary. See [TESTING.md](TESTING.md) for manual test procedures.
+The suite includes unit tests (config/atomic writes, ANSI-safe UI, health checks, JSONC patching, lock, CLI parsing, key slot selection, guard log rotation, uninstall helpers) and integration tests using a fake `instabox` binary. See [TESTING.md](TESTING.md) for manual test procedures and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for module design.
+
+## Contributing & Security
+
+- [Contributing guide](CONTRIBUTING.md)
+- [Code of Conduct](CODE_OF_CONDUCT.md)
+- [Security policy](SECURITY.md)
+- [Changelog](CHANGELOG.md)
 
 ## License
 
-MIT
+[MIT](LICENSE)
