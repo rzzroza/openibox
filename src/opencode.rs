@@ -88,7 +88,9 @@ pub fn set_base_url(paths: &[PathBuf], base: &str) -> Result<UpdateResult, Strin
                 }
             }
             let out = if changed {
-                format!("{}\n", serde_json::to_string_pretty(&v).unwrap())
+                let pretty = serde_json::to_string_pretty(&v)
+                    .map_err(|e| format!("failed to serialize {}: {}", p.display(), e))?;
+                format!("{}\n", pretty)
             } else {
                 text.clone()
             };
@@ -105,6 +107,11 @@ pub fn set_base_url(paths: &[PathBuf], base: &str) -> Result<UpdateResult, Strin
             let mode = fs::metadata(p)
                 .map(|m| m.permissions().mode() & 0o777)
                 .unwrap_or(0o600);
+            let mut backup_os = p.as_os_str().to_os_string();
+            backup_os.push(".bak");
+            let backup = PathBuf::from(backup_os);
+            atomic_write(&backup, text.as_bytes(), 0o600)
+                .map_err(|e| format!("failed to backup {}: {}", backup.display(), e))?;
             atomic_write(p, new_text.as_bytes(), mode)
                 .map_err(|e| format!("failed to write {}: {}", p.display(), e))?;
             result.updated.push(p.clone());

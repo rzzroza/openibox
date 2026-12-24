@@ -1,6 +1,6 @@
 //! openibox — pure-Rust CLI to run 9router on Instabox sandboxes.
 
-pub const VERSION: &str = "0.2.0";
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 pub mod accounts;
 pub mod app;

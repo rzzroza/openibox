@@ -73,6 +73,46 @@ fn key_selection_never_overwrites_keyed_slots() {
 }
 
 #[test]
+fn guard_log_rotation_moves_large_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let log = dir.path().join("guard.log");
+    std::fs::write(&log, b"small").unwrap();
+    assert!(!openibox::guard::rotate_log_if_needed(&log, 100));
+    assert!(log.exists());
+    std::fs::write(&log, vec![b'x'; 200]).unwrap();
+    assert!(openibox::guard::rotate_log_if_needed(&log, 100));
+    assert!(!log.exists());
+    assert!(dir.path().join("guard.log.1").exists());
+}
+
+#[test]
+fn config_preserves_unknown_keys_and_version() {
+    let dir = tempfile::tempdir().unwrap();
+    let env = dir.path().join("ibox.env");
+    std::fs::write(
+        &env,
+        "CONFIG_VERSION=1\nACTIVE=acc1\nMODE=auto\nCUSTOM_URL=\nCUSTOM_NOTE=hello=world\n\
+         ACC1_BOX=openibox-1\nACC1_ACCOUNT=\nACC1_KEY=\n",
+    )
+    .unwrap();
+    let mut cfg = Config::load(&env);
+    assert_eq!(cfg.version, 1);
+    assert_eq!(
+        cfg.extra.get("CUSTOM_NOTE").map(|s| s.as_str()),
+        Some("hello=world")
+    );
+    cfg.extra.insert("ANOTHER".into(), "value".into());
+    let paths = openibox::config::Paths::new(dir.path().join("cfg"), dir.path().join("state"));
+    cfg.save(&paths).unwrap();
+    let text = std::fs::read_to_string(&paths.env_file).unwrap();
+    assert!(text.contains("CONFIG_VERSION=1"));
+    assert!(text.contains("CUSTOM_NOTE=hello=world"));
+    assert!(text.contains("ANOTHER=value"));
+    let cfg2 = Config::load(&paths.env_file);
+    assert_eq!(cfg2.extra.get("ANOTHER").map(|s| s.as_str()), Some("value"));
+}
+
+#[test]
 fn profile_hook_and_cron_stripping() {
     let content = "export A=1\n\n# openibox guard persistence\nif command -v openibox >/dev/null 2>&1; then\n  pgrep -f 'openibox-guard-loop' >/dev/null 2>&1 || openibox-guard-loop &\nfi\nexport B=2\n";
     let (out, changed) = strip_profile_hook(content);

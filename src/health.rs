@@ -2,6 +2,7 @@ use std::time::Duration;
 
 #[derive(Debug, Clone)]
 pub struct HealthClient {
+    client: reqwest::blocking::Client,
     timeout: Duration,
 }
 
@@ -13,23 +14,24 @@ impl Default for HealthClient {
 
 impl HealthClient {
     pub fn new() -> Self {
-        HealthClient {
-            timeout: Duration::from_secs(8),
-        }
+        Self::with_timeout(Duration::from_secs(8))
     }
 
     pub fn with_timeout(timeout: Duration) -> Self {
-        HealthClient { timeout }
+        let client = reqwest::blocking::Client::builder()
+            .user_agent("openibox")
+            .build()
+            .unwrap_or_else(|_| reqwest::blocking::Client::new());
+        HealthClient { client, timeout }
     }
 
     fn get(&self, url: &str, timeout: Duration) -> Result<(u16, String), String> {
-        let client = reqwest::blocking::Client::builder()
+        let resp = self
+            .client
+            .get(url)
             .timeout(timeout)
-            .no_proxy()
-            .user_agent("openibox")
-            .build()
+            .send()
             .map_err(|e| e.to_string())?;
-        let resp = client.get(url).send().map_err(|e| e.to_string())?;
         let status = resp.status().as_u16();
         let body = resp.text().unwrap_or_default();
         Ok((status, body))

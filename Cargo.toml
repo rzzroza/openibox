@@ -2,8 +2,14 @@
 name = "openibox"
 version = "0.2.0"
 edition = "2021"
+rust-version = "1.88"
 description = "Auto CLI to run 9router on Instabox sandboxes across multiple accounts"
 license = "MIT"
+authors = ["rzzroza"]
+repository = "https://github.com/rzzroza/openibox"
+readme = "README.md"
+keywords = ["instabox", "9router", "cli", "tunnel", "cloudflare"]
+categories = ["command-line-utilities"]
 
 [[bin]]
 name = "openibox"

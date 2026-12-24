@@ -45,7 +45,9 @@ pub fn truncate_visible(s: &str, max_width: usize) -> String {
         if c == '\x1b' && chars.peek() == Some(&'[') {
             saw_escape = true;
             out.push(c);
-            out.push(chars.next().unwrap());
+            if let Some(bracket) = chars.next() {
+                out.push(bracket);
+            }
             for n in chars.by_ref() {
                 out.push(n);
                 if n == 'm' {
@@ -173,7 +175,7 @@ pub fn print_help(tty: bool) -> String {
         ("on", "Start active box (auto-fallback)"),
         ("off", "Pause the active box"),
         (
-            "switch [akun]",
+            "switch [account]",
             "Switch to next box, or to specific account",
         ),
         ("connect", "Connect active Instabox tunnel to Opencode"),
@@ -183,8 +185,8 @@ pub fn print_help(tty: bool) -> String {
         ),
         ("connect auto", "Back to auto Instabox mode"),
         ("backup", "Backup 9router config from active box"),
-        ("restore [akun]", "Restore 9router config to a box"),
-        ("remove <akun>", "Remove account from openibox"),
+        ("restore [account]", "Restore 9router config to a box"),
+        ("remove <account>", "Remove account from openibox"),
         ("doctor", "Diagnose setup and connections"),
         ("repair", "Auto-fix tunnel/config/guard issues"),
         ("enable", "Set up guard persistence across reboot/login"),
@@ -203,7 +205,7 @@ pub fn print_help(tty: bool) -> String {
         "\n  {}\n  {}\n  {}\n  {}\n",
         dim("Examples", tty),
         dim("  openibox key ibk_xxx", tty),
-        dim("  openibox switch akun@gmail.com", tty),
+        dim("  openibox switch user@example.com", tty),
         dim("  openibox connect https://my-9router.example.com", tty)
     ));
     s

@@ -212,11 +212,69 @@ pub fn refresh_tunnel(app: &App, slot: &str, quiet: bool) -> String {
     String::new()
 }
 
+pub fn parse_router_port(raw: &str) -> String {
+    match raw.trim().parse::<u16>() {
+        Ok(n) if n > 0 => n.to_string(),
+        _ => "20128".to_string(),
+    }
+}
+
+pub fn router_port() -> String {
+    parse_router_port(&std::env::var("OPENIBOX_ROUTER_PORT").unwrap_or_default())
+}
+
+/// Allow only simple version/package tokens so env values cannot inject shell syntax.
+pub fn sanitize_version(raw: &str) -> Option<String> {
+    let v = raw.trim();
+    if v.is_empty() || v.len() > 64 {
+        return None;
+    }
+    if v.chars()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+    {
+        Some(v.to_string())
+    } else {
+        None
+    }
+}
+
+pub fn sanitize_sha256(raw: &str) -> Option<String> {
+    let v = raw.trim();
+    if v.len() == 64 && v.chars().all(|c| c.is_ascii_hexdigit()) {
+        Some(v.to_ascii_lowercase())
+    } else {
+        None
+    }
+}
+
 pub fn bootstrap_script() -> String {
-    let port = std::env::var("OPENIBOX_ROUTER_PORT").unwrap_or_else(|_| "20128".to_string());
-    let script = r#"command -v 9router >/dev/null || npm install -g 9router; \
+    let port = router_port();
+    let router_version =
+        sanitize_version(&std::env::var("OPENIBOX_9ROUTER_VERSION").unwrap_or_default())
+            .unwrap_or_else(|| "latest".to_string());
+    let router_pkg = sh_quote(&format!("9router@{}", router_version));
+    let cf_version =
+        sanitize_version(&std::env::var("OPENIBOX_CLOUDFLARED_VERSION").unwrap_or_default());
+    let cf_base = match cf_version {
+        Some(v) => format!(
+            "https://github.com/cloudflare/cloudflared/releases/download/{}",
+            v
+        ),
+        None => "https://github.com/cloudflare/cloudflared/releases/latest/download".to_string(),
+    };
+    let cf_sha = std::env::var("OPENIBOX_CLOUDFLARED_SHA256")
+        .ok()
+        .and_then(|v| sanitize_sha256(&v));
+    let cf_install = match cf_sha {
+        Some(sha) => format!(
+            "printf '%s  %s\\n' {} /tmp/cloudflared | sha256sum -c - >/dev/null && sudo install -m755 /tmp/cloudflared /usr/local/bin/cloudflared",
+            sh_quote(&sha)
+        ),
+        None => "sudo install -m755 /tmp/cloudflared /usr/local/bin/cloudflared".to_string(),
+    };
+    let script = r#"command -v 9router >/dev/null || npm install -g __ROUTER_PKG__; \
 if ! command -v cloudflared >/dev/null; then ARCH=$(uname -m); case "$ARCH" in aarch64|arm64) CF=arm64;; *) CF=amd64;; esac; \
-curl -fsSL -o /tmp/cloudflared "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-$CF" && sudo install -m755 /tmp/cloudflared /usr/local/bin/cloudflared; fi; \
+curl -fsSL -o /tmp/cloudflared "__CF_BASE__/cloudflared-linux-$CF" && __CF_INSTALL__; fi; \
 mkdir -p /data/home/.config/systemd/user; \
 ROUTER_BIN=$(command -v 9router || echo /opt/npm/bin/9router); \
 if [ ! -f /data/home/.config/systemd/user/9router.service ]; then printf '%s\n' '[Unit]' 'Description=9Router AI gateway' 'After=network-online.target' '' '[Service]' "ExecStart=$ROUTER_BIN -n --skip-update" 'Restart=always' 'RestartSec=5' '' '[Install]' 'WantedBy=default.target' > /data/home/.config/systemd/user/9router.service; fi; \
@@ -225,5 +283,9 @@ systemctl --user daemon-reload; \
 systemctl --user enable --now cloudflared.service 2>/dev/null; \
 systemctl --user start 9router 2>/dev/null || true; \
 sleep 8"#;
-    script.replace("__PORT__", &port)
+    script
+        .replace("__ROUTER_PKG__", &router_pkg)
+        .replace("__CF_BASE__", &cf_base)
+        .replace("__CF_INSTALL__", &cf_install)
+        .replace("__PORT__", &port)
 }

@@ -1,4 +1,4 @@
-use crate::app::{env_ms, sleep_ms, App};
+use crate::app::{env_ms, now_timestamp, sleep_ms, App};
 use crate::commands::{account_name, switch};
 use crate::config::Mode;
 use crate::fsutil::atomic_write;
@@ -12,6 +12,21 @@ use std::time::Duration;
 
 type GuardState = HashMap<String, String>;
 
+pub const MAX_GUARD_LOG_BYTES: u64 = 1_000_000;
+
+/// Rotate the guard log once it exceeds `max_bytes` (guard.log -> guard.log.1).
+pub fn rotate_log_if_needed(path: &std::path::Path, max_bytes: u64) -> bool {
+    let Ok(meta) = fs::metadata(path) else {
+        return false;
+    };
+    if meta.len() <= max_bytes {
+        return false;
+    }
+    let mut rotated = path.as_os_str().to_os_string();
+    rotated.push(".1");
+    fs::rename(path, std::path::PathBuf::from(rotated)).is_ok()
+}
+
 fn load_state(app: &App) -> GuardState {
     fs::read_to_string(&app.paths.guard_state)
         .ok()
@@ -21,13 +36,15 @@ fn load_state(app: &App) -> GuardState {
 
 fn save_state(app: &App, state: &GuardState) {
     if let Ok(text) = serde_json::to_string_pretty(state) {
-        let _ = atomic_write(&app.paths.guard_state, text.as_bytes(), 0o600);
+        if let Err(e) = atomic_write(&app.paths.guard_state, text.as_bytes(), 0o600) {
+            eprintln!("[{}] guard: failed to save state: {}", now_timestamp(), e);
+        }
     }
 }
 
 fn log_once(app: &App, state: &mut GuardState, key: &str, state_key: &str, msg: &str) {
     if state.get(key).map(|s| s.as_str()) != Some(state_key) {
-        println!("{}", msg);
+        println!("[{}] {}", now_timestamp(), msg);
         state.insert(key.to_string(), state_key.to_string());
         save_state(app, state);
     }
@@ -35,6 +52,7 @@ fn log_once(app: &App, state: &mut GuardState, key: &str, state_key: &str, msg: 
 
 pub fn run(app: &mut App) -> i32 {
     let tty = app.tty;
+    let _ = rotate_log_if_needed(&app.paths.guard_log, MAX_GUARD_LOG_BYTES);
     let mut state = load_state(app);
 
     if app.cfg.mode == Mode::Custom && !app.cfg.custom_url.is_empty() {
@@ -136,7 +154,7 @@ pub fn run(app: &mut App) -> i32 {
                 "  {} {} {}",
                 ui::dim("!", tty),
                 ui::bold(&account_name(app, &slot), tty),
-                ui::dim(&format!("· {}, mencoba resume...", st), tty)
+                ui::dim(&format!("· {}, trying to resume...", st), tty)
             );
             log_once(app, &mut state, &slot, &state_key, &msg);
             let key = app.cfg.slots[&slot].key.clone();
@@ -181,9 +199,16 @@ pub fn run(app: &mut App) -> i32 {
     if matches!(reason.as_deref(), Some("no tunnel") | Some("unhealthy")) && st == "running" {
         let new_url = refresh_tunnel(app, &slot, !tty);
         if !new_url.is_empty() && app.health.is_fully_healthy(&new_url) {
-            let _ = connect_url(app, &new_url, true);
+            if connect_url(app, &new_url, true) != 0 {
+                eprintln!(
+                    "[{}] guard: failed to update opencode config",
+                    now_timestamp()
+                );
+            }
             app.cfg.active = slot.clone();
-            let _ = app.save();
+            if let Err(e) = app.save() {
+                eprintln!("[{}] guard: failed to save config: {}", now_timestamp(), e);
+            }
             enforce_single(app, &slot);
             ensure_guard(app);
             let healthy_key = format!("{}:healthy", slot);
@@ -203,8 +228,12 @@ pub fn run(app: &mut App) -> i32 {
             };
             log_once(app, &mut state, &slot, &healthy_key, &msg);
             if tty {
-                println!("  {}", ui::dim(&new_url, tty));
-                println!("  {}", ui::dim("restart opencode to apply new URL", tty));
+                println!("[{}]   {}", now_timestamp(), ui::dim(&new_url, tty));
+                println!(
+                    "[{}]   {}",
+                    now_timestamp(),
+                    ui::dim("restart opencode to apply new URL", tty)
+                );
             }
             return 0;
         }

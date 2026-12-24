@@ -59,6 +59,13 @@ fn updates_json_atomically_and_preserves_other_keys_and_mode() {
     assert_eq!(v["theme"], "dark");
     let mode = std::fs::metadata(&p).unwrap().permissions().mode() & 0o777;
     assert_eq!(mode, 0o640);
+    let bak = dir.path().join("opencode.json.bak");
+    assert!(bak.exists());
+    assert!(std::fs::read_to_string(&bak)
+        .unwrap()
+        .contains("https://old"));
+    let bmode = std::fs::metadata(&bak).unwrap().permissions().mode() & 0o777;
+    assert_eq!(bmode, 0o600);
 }
 
 #[test]

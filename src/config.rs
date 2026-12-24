@@ -4,6 +4,8 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+pub const CONFIG_VERSION: u32 = 1;
+
 pub const DEFAULT_SLOTS: [(&str, &str); 3] = [
     ("acc1", "openibox-1"),
     ("acc2", "openibox-2"),
@@ -41,10 +43,13 @@ pub struct Slot {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Config {
+    pub version: u32,
     pub active: String,
     pub mode: Mode,
     pub custom_url: String,
     pub slots: BTreeMap<String, Slot>,
+    /// Unknown keys preserved across load/save so manual edits are not lost.
+    pub extra: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone)]
@@ -88,10 +93,12 @@ impl Paths {
 impl Config {
     pub fn new() -> Self {
         let mut cfg = Config {
+            version: CONFIG_VERSION,
             active: String::new(),
             mode: Mode::Auto,
             custom_url: String::new(),
             slots: BTreeMap::new(),
+            extra: BTreeMap::new(),
         };
         cfg.seed_defaults();
         cfg
@@ -115,7 +122,9 @@ impl Config {
             if line.is_empty() || line.starts_with('#') || !line.contains('=') {
                 continue;
             }
-            let (k, v) = line.split_once('=').unwrap();
+            let Some((k, v)) = line.split_once('=') else {
+                continue;
+            };
             raw.push((
                 k.replace("__", "_").trim().to_string(),
                 v.trim().to_string(),
@@ -123,17 +132,30 @@ impl Config {
         }
         let has_key_entry = raw.iter().any(|(k, _)| k.ends_with("_KEY"));
         let mut cfg = Config {
+            version: CONFIG_VERSION,
             active: String::new(),
             mode: Mode::Auto,
             custom_url: String::new(),
             slots: BTreeMap::new(),
+            extra: BTreeMap::new(),
         };
         for (k, v) in &raw {
             match k.as_str() {
                 "ACTIVE" => cfg.active = v.clone(),
                 "MODE" => cfg.mode = Mode::parse(v),
                 "CUSTOM_URL" => cfg.custom_url = v.clone(),
-                _ => {}
+                "CONFIG_VERSION" => {
+                    if let Ok(n) = v.parse::<u32>() {
+                        cfg.version = n;
+                    }
+                }
+                _ => {
+                    let is_slot_key =
+                        k.ends_with("_KEY") || k.ends_with("_BOX") || k.ends_with("_ACCOUNT");
+                    if !is_slot_key {
+                        cfg.extra.insert(k.clone(), v.clone());
+                    }
+                }
             }
         }
         if !has_key_entry {
@@ -166,6 +188,7 @@ impl Config {
     pub fn save(&self, paths: &Paths) -> std::io::Result<()> {
         let mut lines = vec![
             "# openibox config".to_string(),
+            format!("CONFIG_VERSION={}", CONFIG_VERSION),
             format!("ACTIVE={}", self.active),
             format!("MODE={}", self.mode.as_str()),
             format!("CUSTOM_URL={}", self.custom_url),
@@ -176,6 +199,9 @@ impl Config {
             lines.push(format!("{}_BOX={}", prefix, slot.box_name));
             lines.push(format!("{}_ACCOUNT={}", prefix, slot.account));
             lines.push(format!("{}_KEY={}", prefix, slot.key));
+        }
+        for (k, v) in &self.extra {
+            lines.push(format!("{}={}", k, v));
         }
         let content = lines.join("\n") + "\n";
         if paths.env_file.exists() {
